@@ -1,0 +1,148 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Doctor {
+  id            String   @id @default(cuid())
+  name          String
+  email         String   @unique
+  passwordHash  String   @map("password_hash")
+  specialization String
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  patients      Patient[]
+  templates     CasePaperTemplate[]
+  auditLogs     AuditLog[]
+
+  @@map("doctors")
+}
+
+model Patient {
+  id                String   @id @default(cuid())
+  doctorId          String   @map("doctor_id")
+  name              String
+  age               Int
+  gender            String
+  phone             String
+  address           String
+  bloodGroup        String   @map("blood_group")
+  emergencyContact  String   @map("emergency_contact")
+  allergies         String?
+  medicalHistory    String?  @map("medical_history")
+  medications       String?
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+
+  doctor            Doctor   @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  visits            Visit[]
+  files             PatientFile[]
+  auditLogs         AuditLog[]
+
+  @@index([doctorId])
+  @@map("patients")
+}
+
+model Visit {
+  id              String   @id @default(cuid())
+  patientId       String   @map("patient_id")
+  visitDate       DateTime @map("visit_date")
+  chiefComplaint  String   @map("chief_complaint")
+  symptoms        String
+  diagnosis       String?
+  vitalsJson      Json?    @map("vitals_json")
+  followUpDate    DateTime? @map("follow_up_date")
+  doctorNotes     String?  @map("doctor_notes")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  patient         Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+  casePaper       CasePaper?
+  auditLogs       AuditLog[]
+
+  @@index([patientId])
+  @@map("visits")
+}
+
+model CasePaperTemplate {
+  id              String   @id @default(cuid())
+  doctorId        String   @map("doctor_id")
+  templateName    String   @map("template_name")
+  templateFileUrl String   @map("template_file_url")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  doctor          Doctor   @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  casePapers      CasePaper[]
+  auditLogs       AuditLog[]
+
+  @@index([doctorId])
+  @@map("case_paper_templates")
+}
+
+model CasePaper {
+  id                      String   @id @default(cuid())
+  visitId                 String   @unique @map("visit_id")
+  templateId              String   @map("template_id")
+  prescription            String?
+  labTests                String?  @map("lab_tests")
+  treatmentPlan           String?  @map("treatment_plan")
+  nextVisitDate           DateTime? @map("next_visit_date")
+  handwrittenNotesJson    Json?    @map("handwritten_notes_json")
+  handwrittenImagesUrls   String[]? @map("handwritten_images_urls")
+  pdfUrl                  String?  @map("pdf_url")
+  createdAt               DateTime @default(now()) @map("created_at")
+  updatedAt               DateTime @updatedAt @map("updated_at")
+
+  visit                   Visit    @relation(fields: [visitId], references: [id], onDelete: Cascade)
+  template                CasePaperTemplate @relation(fields: [templateId], references: [id])
+  auditLogs               AuditLog[]
+
+  @@index([visitId])
+  @@index([templateId])
+  @@map("case_papers")
+}
+
+model PatientFile {
+  id              String   @id @default(cuid())
+  patientId       String   @map("patient_id")
+  fileName        String   @map("file_name")
+  fileUrl         String   @map("file_url")
+  fileType        String   @map("file_type")
+  fileSize        Int      @map("file_size")
+  uploadedAt      DateTime @default(now()) @map("uploaded_at")
+
+  patient         Patient  @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId])
+  @@map("patient_files")
+}
+
+model AuditLog {
+  id              String   @id @default(cuid())
+  doctorId        String   @map("doctor_id")
+  action          String
+  entityType      String   @map("entity_type")
+  entityId        String   @map("entity_id")
+  changes         Json?
+  timestamp       DateTime @default(now())
+
+  doctor          Doctor   @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  patient         Patient? @relation(fields: [entityId], references: [id], onDelete: SetNull)
+  visit           Visit?   @relation(fields: [entityId], references: [id], onDelete: SetNull)
+  template        CasePaperTemplate? @relation(fields: [entityId], references: [id], onDelete: SetNull)
+  casePaper       CasePaper? @relation(fields: [entityId], references: [id], onDelete: SetNull)
+
+  @@index([doctorId])
+  @@index([entityType, entityId])
+  @@index([timestamp])
+  @@map("audit_logs")
+}
